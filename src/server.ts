@@ -7,7 +7,7 @@ mongoose
     .connect(process.env.MONGO_URL as string, {})
     .then((data)=> {
         console.log("Bluetooth device is connected a Successfully");
-        const PORT = process.env.PORT ?? 3003; 
+        const PORT = process.env.PORT ?? 5003; 
         app.listen(PORT, function () {
             console.log(`The server is running successfully on ${PORT}`)
             console.info(`Admin project on http://localhost:${PORT}/admin \n`);

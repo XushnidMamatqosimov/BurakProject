@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const MemberModel = require('../src/schema/Member.model').default;
 const MemberService = require('../src/model/Member.service').default;
+const AuthService = require('../src/model/Auth.service').default;
+const { AUTH_TIMER } = require('../src/libs/config');
 const restaurant = require('../src/controller/restaurant.controller').default;
 const memberController = require('../src/controller/memeber.controller').default;
 const Errors = require('../src/libs/Errors').default;
@@ -36,6 +38,7 @@ function response() {
         redirect(path) { this.location = path; this.kind = 'redirect'; return this; },
         type(type) { this.contentType = type; return this; },
         clearCookie(name) { this.clearedCookie = name; return this; },
+        cookie(name, value, options) { this.cookies ??= {}; this.cookies[name] = { value, options }; return this; },
     };
 }
 
@@ -426,17 +429,27 @@ test('check-me serves nicknames as plain text and preserves the anonymous messag
     assert.equal(anonymous.body, Message.NOT_AUTHENTICATED);
 });
 
-test('public controllers retain member wrappers without creating sessions or tokens', async t => {
+test('public controllers return members and tokens, set authentication cookies, and do not create sessions', async t => {
     t.mock.method(MemberModel, 'create', async input => document(input));
     t.mock.method(MemberModel, 'findOne', () => query(document({ memberType: 'USER' })));
+    const createToken = t.mock.method(AuthService.prototype, 'createToken', async member => {
+        assert.ok(member._id);
+        assert.ok(!member.memberPassword);
+        return 'test-access-token';
+    });
     for (const operation of ['signup', 'login']) {
         const req = { body: signup };
         const res = response();
         await memberController[operation](req, res);
-        assert.deepEqual(Object.keys(res.body), ['member']);
+        assert.deepEqual(Object.keys(res.body), ['member', 'accessToken']);
+        assert.equal(res.statusCode, operation === 'signup' ? 201 : 200);
+        assert.equal(res.body.accessToken, 'test-access-token');
+        assert.equal(res.cookies.accessToken.value, res.body.accessToken);
+        assert.equal(res.cookies.accessToken.options.maxAge, AUTH_TIMER * 3600 * 1000);
         assert.equal(req.session, undefined);
         assert.equal(res.body.member.memberPassword, operation === 'signup' ? '' : undefined);
     }
+    assert.equal(createToken.mock.callCount(), 2);
 });
 
 test('authentication logs and error responses never contain plaintext passwords, hashes, or raw records', async t => {
@@ -472,6 +485,7 @@ test('successful authentication and registration do not log credentials or membe
     }
     t.mock.method(MemberModel, 'create', async input => document(input));
     t.mock.method(MemberModel, 'findOne', () => query(document()));
+    t.mock.method(AuthService.prototype, 'createToken', async () => 'test-access-token');
     for (const operation of ['signup', 'login']) {
         await memberController[operation]({ body: signup }, response());
     }

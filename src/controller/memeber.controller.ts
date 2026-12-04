@@ -29,7 +29,6 @@ memberController.signup = async (req: Request, res: Response) => {
 
     // TOKENS AUTHENTICATION
     const resToken = await authService.createToken(member);
-    console.log("signUp Token: ", resToken);
 
     res.cookie("accessToken", resToken, {
       maxAge: AUTH_TIMER * 3600 * 1000,
@@ -54,7 +53,6 @@ memberController.login = async (req: Request, res: Response) => {
       maxAge: AUTH_TIMER * 3600 * 1000,
       httpOnly: false,
     });
-    console.log("Token: ", token);
     res.status(HttpCode.OK).json({ member: member, accessToken: token });
   } catch (error) {
     logMemberError("member-login", error);
